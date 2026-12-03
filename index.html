@@ -965,6 +965,15 @@ function findProduct(coname,name){
   });
   return bs>=0.5?best:null;
 }
+function findProductAny(name){
+  const q=new Set(normTok(name));let best=null,bs=0,bco=null;
+  COMPANIES.forEach(co=>{PRODUCTS.filter(p=>p.company===co.name).forEach(p=>{
+    const t=new Set(normTok(p.product));let inter=0;q.forEach(x=>{if(t.has(x))inter++;});
+    const uni=q.size+t.size-inter;const sc=uni?inter/uni:0;
+    if(sc>bs){bs=sc;best=p;bco=co;}
+  });});
+  return bs>=0.5?{co:bco,p:best}:null;
+}
 function fillFromPaste(){
   const ta=document.getElementById('paste-data');
   const st=document.getElementById('paste-status');
@@ -976,6 +985,21 @@ function fillFromPaste(){
     if(!line.trim()) return;
     const c=line.split('\t').map(x=>x.trim());
     if(/^party$/i.test(c[0])&&/company/i.test(c[1]||'')) return; // header
+    if(/^name$/i.test(c[0])&&/product/i.test(c[1]||'')) return; // Rate Data header
+    // Rate Data format: Name | Product | Dispenser | Rate | Discount | Scheme | Net Rate | Remarks
+    if(c.length>=6&&/^[\d.]+$/.test(c[2]||'')&&/^[\d.,]+$/.test(c[3]||'')&&!COMPANIES.find(x=>normKey(x.name)===normKey(c[1]))){
+      const f=findProductAny(c[1]);
+      if(!partyFull) partyFull=c[0];
+      const rate=parseFloat(String(c[3]).replace(/,/g,''))||0;
+      const disc=parseFloat(c[4])||0;
+      const sm=String(c[5]||'').match(/\+\s*(\d+)/);
+      const free=sm?parseInt(sm[1]):0;
+      let dtype='pct',dval=disc?String(disc):'';
+      if(!disc&&free>=1&&free<=5){dtype='sch'+free;dval='';}
+      if(!f){unmatched.push(c[1]);rows.push({coname:COMPANIES[0].name,seg:'',prod:c[1],size:parseFloat(c[2])||0,price:rate,qty:0,dval,dtype});return;}
+      rows.push({coname:f.co.name,seg:f.p.segment,prod:f.p.product,size:parseFloat(c[2])||f.p.size||0,price:rate,qty:0,dval,dtype});
+      return;
+    }
     if(c.length<8){skipped++;return;}
     const [party,company,segment,product,unit,qtyS,rateS,dt,discS,amtS]=c;
     const co=COMPANIES.find(x=>normKey(x.name)===normKey(company))
@@ -1012,7 +1036,7 @@ function fillFromPaste(){
   document.getElementById('city').value=i>0?partyFull.slice(i+1).trim():'';
   restoreRows(rows);
   ta.value='';
-  let msg='✓ '+rows.length+' rows filled. Enter Contact & Updated By, then Save.';
+  let msg='✓ '+rows.length+' rows filled. Enter Qty, Contact & Updated By, then Save.';
   if(unmatched.length) msg+=' Not matched in Products sheet (kept as pasted): '+unmatched.join(' | ');
   if(skipped) msg+=' Skipped '+skipped+' line(s).';
   st.style.color=unmatched.length?'#e65100':'#1a7a3c';
@@ -1020,7 +1044,7 @@ function fillFromPaste(){
 }
 
 function fmt(n){if(!n||isNaN(n))return '0';return Math.round(n).toLocaleString('en-IN');}
-function fmtN(n){if(!n||isNaN(n))return '0.00';return Number(n.toFixed(2)).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtN(n){if(!n||isNaN(n))return '0';return Math.round(n).toLocaleString('en-IN');}
 function fmtR(n){return 'Rs.'+fmt(n);}
 function pfmt(s){return parseFloat((s||'').replace('Rs.','').replace(/,/g,''))||0;}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
